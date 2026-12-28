@@ -21,7 +21,8 @@ flowchart LR
 make up          # about two minutes, then the apps start
 make play        # live view with experiments, http://localhost:8090
 make passwords
-make down
+make stop        # switch it off and keep the data, "make start" brings it back
+make down        # delete it
 ```
 
 | | |

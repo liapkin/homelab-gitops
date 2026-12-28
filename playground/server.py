@@ -48,6 +48,22 @@ EXPERIMENTS = [
             "git revert --no-edit HEAD && git push"},
 ]
 
+NODE = "homelab-control-plane"
+POWER = {
+    "stop": {"id": "stop", "run": ["make", "--no-print-directory", "stop"], "steps": [
+        ["Stop Kubernetes from restarting things", f"podman exec {NODE} systemctl stop kubelet"],
+        ["Stop the apps", f"podman exec {NODE} sh -c 'crictl ps -q | xargs -r crictl stop -t 10'"],
+        ["Stop the cluster itself. On Ubuntu this prints a 'permission denied' error about the network, which is harmless", f"podman stop -t 45 {NODE}"],
+        ["Check: it should say Exited", f"podman ps -a --filter name={NODE}"],
+        ["Stop this page, in the terminal where it runs", "Ctrl+C"]]},
+    "start": {"id": "start", "run": ["make", "--no-print-directory", "start"], "steps": [
+        ["Go to the project", "cd ~/Projects/homelab-gitops"],
+        ["Start the cluster. The first part lets it limit memory and CPU without root", f"systemd-run --scope --user -q -p Delegate=yes podman start {NODE}"],
+        ["Check that Kubernetes is up", "kubectl --context kind-homelab get nodes"],
+        ["Wait until all four are Synced and Healthy", "kubectl --context kind-homelab -n argocd get applications --watch"],
+        ["Start this page", "make play"]]},
+}
+
 lock = threading.Lock()
 feed = deque(maxlen=200)
 state = {"up": False, "envs": {}, "apps": [], "monitoring": []}
@@ -254,6 +270,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {
                 "experiments": [{"id": e["id"], "title": e["title"], "watch": e["watch"], "cmd": shown(e),
                                  "button": "run" in e, "needs": e.get("needs")} for e in EXPERIMENTS],
+                "power": {k: v["steps"] for k, v in POWER.items()},
                 "lessons": (ROOT / "docs/lessons.md").read_text()})
         self.reply(404, {"error": "not found"})
 
@@ -261,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
         global running
         if not self.local() or self.headers.get("X-Playground") != "1":
             return self.reply(403, {"error": "localhost only"})
-        e = next((e for e in EXPERIMENTS if self.path == "/api/run/" + e["id"] and "run" in e), None)
+        e = next((e for e in [*EXPERIMENTS, *POWER.values()] if self.path == "/api/run/" + e["id"] and "run" in e), None)
         if not e:
             return self.reply(404, {"error": "no such experiment"})
         if e.get("needs") == "backup" and not backup_seen:

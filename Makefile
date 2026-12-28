@@ -10,7 +10,7 @@ ENV     ?= dev
 SCOPE    = systemd-run --scope --user -q -p Delegate=yes
 
 .DEFAULT_GOAL := help
-.PHONY: help up down status passwords play images load backup wipe restore check
+.PHONY: help up down stop start status passwords play images load backup wipe restore check
 
 help: ## List the commands
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -20,12 +20,30 @@ up: ## Create the cluster and everything in it
 	$(TF) init -input=false
 	$(SCOPE) $(TF) apply
 
+NODE = homelab-control-plane
+
+# The apps stop first. Told to stop all at once, the node runs out of time and is
+# killed. Podman then reports an error on Ubuntu, because AppArmor does not let it
+# end its network helper. The node has stopped by then, so check that instead.
+stop: ## Switch the cluster off and keep its data
+	podman exec $(NODE) systemctl stop kubelet
+	podman exec $(NODE) sh -c 'crictl ps -q | xargs -r -n 1 -P 16 crictl stop -t 10 > /dev/null'
+	-podman stop -t 45 $(NODE)
+	@[ "$$(podman inspect -f '{{.State.Running}}' $(NODE))" = false ] && echo "The cluster is off. Its data is kept."
+
+start: ## Switch the cluster on again
+	@podman container exists $(NODE) || { echo "There is no cluster yet. Create it with: make up"; exit 1; }
+	$(SCOPE) podman start $(NODE)
+	@echo "Waiting for the apps, about half a minute"
+	@for i in $$(seq 1 60); do curl -sf -m 2 -o /dev/null localhost:8081/api/meta && curl -sf -m 2 -o /dev/null localhost:8082/api/meta \
+	  && echo "The cluster is on." && exit 0; sleep 2; done; echo "Not ready after two minutes, see: make status"; exit 1
+
 # Not "terraform destroy": it takes the cluster apart piece by piece and hangs on
 # cleanup steps that nothing is left to run. This also works when the cluster is
 # already gone. The Grafana password stays in the state and is used again.
 down: ## Delete the cluster, including its data
 	@read -rp "Delete the cluster and all data in it? Type yes: " a && [ "$$a" = yes ]
-	-podman stop -t 30 homelab-control-plane
+	-@$(MAKE) --no-print-directory stop
 	kind delete cluster --name homelab
 	$(TF) state list | grep -v '^random_' | xargs -r $(TF) state rm
 

@@ -45,9 +45,11 @@ code { overflow-wrap: anywhere; }
 .feed { height: 560px; overflow: auto; }
 .feed div { padding: 2px 0; overflow-wrap: anywhere; white-space: pre-wrap; } .feed time { color: var(--dim); margin-right: 8px; }
 .feed .you { color: var(--act); font-weight: 600; } .feed .out { color: var(--dim); padding-left: 16px; }
+.plain { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 5px; padding: 4px 12px; cursor: pointer; }
+#powerbox { margin-bottom: 14px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } ol { margin: 0; padding-left: 20px; } li { margin-bottom: 8px; } li code { display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; }
 .lesson { margin-bottom: 14px; max-width: 860px; } .lesson p { margin: 8px 0 0; }
 .off { border-color: var(--bad); margin-bottom: 14px; }
-@media (max-width: 1000px) { .flow, .lower, #monrows { grid-template-columns: 1fr; } .feed { height: 320px; } }
+@media (max-width: 1000px) { .flow, .lower, .two, #monrows { grid-template-columns: 1fr; } .feed { height: 320px; } }
 @media (prefers-reduced-motion: reduce) { .pod.new { animation: none; } }
 </style>
 </head>
@@ -56,14 +58,21 @@ code { overflow-wrap: anywhere; }
   <header>
     <h1>Homelab playground</h1>
     <span class="dim">Live view of the cluster on this laptop</span>
+    <button id="power" class="run" disabled>Connecting</button>
+    <button id="how" class="plain" aria-expanded="false">Commands</button>
     <nav role="tablist">
       <button role="tab" id="t-live" aria-selected="true">Live</button>
       <button role="tab" id="t-lessons" aria-selected="false">What went wrong</button>
     </nav>
   </header>
 
+  <section id="powerbox" class="card" hidden>
+    <p class="dim small">The button runs <code>make stop</code> or <code>make start</code>. By hand, in this order. Your data is kept. This page stays on, so you can switch the cluster on again.</p>
+    <div class="two"><div><h2>Switch everything off</h2><ol id="s-stop"></ol></div><div><h2>Switch everything on</h2><ol id="s-start"></ol></div></div>
+  </section>
+
   <section id="live">
-    <div id="off" class="card off" hidden>The cluster does not answer. Start it with <code>make up</code>. This page reconnects by itself.</div>
+    <div id="off" class="card off" hidden>The cluster does not answer. If it is only switched off, press Start. If it does not exist yet, run <code>make up</code>. This page reconnects by itself.</div>
     <div class="flow">
       <div class="card"><h2>1. Git</h2><p class="dim small">Says what should run.</p><div id="git"></div></div>
       <div class="card"><h2>2. Argo CD</h2><p class="dim small">Compares Git with the cluster and fixes any difference.</p><div id="argo"></div>
@@ -130,6 +139,8 @@ function draw(s) {
   if (s.feed.length && s.feed.at(-1).n < lastFeed) { f.replaceChildren(); lastFeed = 0; }
   for (const x of s.feed) if (x.n > lastFeed) { const d = el('div', x.kind); d.append(el('time', '', x.t), x.text); f.append(d); lastFeed = x.n; }
   if (stick) f.scrollTop = f.scrollHeight;
+  const pw = $('power'); pw.disabled = !!s.running; pw.dataset.act = s.up ? 'stop' : 'start';
+  pw.textContent = s.running === 'stop' ? 'Stopping' : s.running === 'start' ? 'Starting' : s.up ? 'Stop the cluster' : 'Start the cluster';
   for (const [id, c] of Object.entries(cards)) {
     const blocked = c.needs === 'backup' && !s.backup;
     c.b.disabled = !s.up || !!s.running || blocked;
@@ -157,6 +168,10 @@ fetch('/api/static').then(r => r.json()).then(s => {
     copy.onclick = async () => { await navigator.clipboard.writeText(e.cmd); copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy', 1200); };
     cmd.append(el('pre', '', e.cmd), copy); d.append(top, el('p', 'dim small', e.watch), cmd); $('exps').append(d);
   }
+  $('power').onclick = () => { const b = $('power'); b.disabled = true; fetch('/api/run/' + b.dataset.act, { method: 'POST', headers: { 'X-Playground': '1' } }); };
+  $('how').onclick = () => { const x = $('powerbox'); x.hidden = !x.hidden; $('how').setAttribute('aria-expanded', !x.hidden); };
+  if (location.hash === '#commands') $('powerbox').hidden = false;
+  for (const k of ['stop', 'start']) for (const [text, cmd] of s.power[k]) { const li = el('li', '', text); li.append(el('code', '', cmd)); $('s-' + k).append(li); }
   const [intro, ...parts] = s.lessons.split(/^## /m);
   $('lessons').append(el('p', 'dim', intro.split('\n').slice(1).join(' ').trim()));
   parts.forEach(t => { const [title, ...body] = t.trim().split('\n'), c = el('article', 'card lesson'); c.append(el('h2', '', title));

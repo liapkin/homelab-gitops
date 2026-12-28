@@ -66,7 +66,7 @@ Everything here really happened while this project was being built, roughly in t
 
 **What happened:** On the next try Podman reported an error while removing the cluster, although the cluster was gone afterwards. From then on both `make down` and `make up` failed, because Terraform was looking for a cluster that no longer existed.
 
-**Why:** Terraform trusts its state file. The state still listed the cluster, and this provider stops with an error when it cannot find it. The exact Podman error was not kept, so its cause is unknown.
+**Why:** Terraform trusts its state file. The state still listed the cluster, and this provider stops with an error when it cannot find it. The Podman error itself is explained below, under "Switching the cluster off".
 
 **Fix:** `make down` now stops the cluster, deletes it with kind, and then clears it from the state. That also works when the cluster is already gone.
 
@@ -131,3 +131,13 @@ Everything here really happened while this project was being built, roughly in t
 **Fix:** Push a change to one of those files. The workflow can also be started by hand on GitHub.
 
 **Lesson:** After setting up automation, check that it ran. A job that never starts does not fail either.
+
+## Switching the cluster off was not clean
+
+**What happened:** Podman gave the cluster 30 seconds to stop and then killed it. It also reported `rootless netns: kill network process: permission denied`, although the cluster had stopped.
+
+**Why:** These are two separate problems. The apps inside did not stop in time when the whole node was told to stop at once. And on Ubuntu, a security rule (AppArmor) does not let Podman end its own network helper. The system log shows that refusal at the same second.
+
+**Fix:** `make stop` stops Kubernetes and the apps first, and then the node. It ignores that Podman error and checks whether the node has really stopped.
+
+**Lesson:** An exit code can be wrong about the thing you care about. Check the result itself. And read the system log: it had the answer that the error message left out.
