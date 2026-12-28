@@ -33,7 +33,7 @@ FROM docker.io/library/node:24-alpine AS api
 ENV NODE_ENV=production DEMO=1 PORT=3000
 WORKDIR /app
 # npm is not needed at run time, and removing it removes its vulnerabilities too
-RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn*
+RUN apk upgrade --no-cache && apk add --no-cache tini && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn*
 COPY --from=api-deps /src/node_modules node_modules
 COPY --from=api-deps /src/server/node_modules server/node_modules
 COPY package.json ./
@@ -43,6 +43,9 @@ COPY server server
 RUN mkdir data && chown 1000:1000 data
 USER 1000:1000
 WORKDIR /app/server
+# The main process of a container ignores the stop signal unless it handles it, and
+# the app does not. tini takes that place and passes the signal on.
+ENTRYPOINT ["tini", "--"]
 CMD ["node", "src/main.ts"]
 
 FROM docker.io/library/nginx:stable-alpine-slim AS web

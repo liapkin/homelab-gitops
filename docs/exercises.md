@@ -64,9 +64,7 @@ Delete all records, and get them back:
 
 ```sh
 make backup
-kubectl -n budget-dev exec deployment/budget -c api -- node -e '
-  const { DatabaseSync } = require("node:sqlite");
-  new DatabaseSync("/app/data/demo.db").exec("DELETE FROM records")'
+make wipe
 ```
 
 Reload http://localhost:8081, then use the [runbook](runbook.md). Afterwards, write down in a few lines what happened, how you noticed, how you fixed it, and what would have caught it sooner.

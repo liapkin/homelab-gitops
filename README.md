@@ -19,7 +19,7 @@ flowchart LR
 
 ```sh
 make up          # about two minutes, then the apps start
-make status
+make play        # live view with experiments, http://localhost:8090
 make passwords
 make down
 ```
@@ -59,7 +59,8 @@ To roll back, revert the commit.
 | `gitops/` | What Argo CD runs: the apps, the settings of each environment, monitoring |
 | `terraform/local/` | The cluster and Argo CD |
 | `terraform/azure/` | The same on Azure. Validated, but never applied so far |
-| `docs/` | [Runbook](docs/runbook.md) and [exercises](docs/exercises.md) |
+| `playground/` | A local page that shows the cluster live and lets you break it |
+| `docs/` | [What went wrong and why](docs/lessons.md), [runbook](docs/runbook.md) and [exercises](docs/exercises.md) |
 
 ## Decisions
 

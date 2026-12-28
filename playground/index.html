@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homelab playground</title>
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#f4f5f3, #161917); --card: light-dark(#fff, #1f2421); --line: light-dark(#d5dad5, #353d38);
+  --text: light-dark(#1b211d, #e6ebe7); --dim: light-dark(#5b665f, #9aa69e);
+  --good: light-dark(#17703f, #5fd08f); --bad: light-dark(#b3261e, #ff8a80); --wait: light-dark(#8a5a00, #f0b84a); --act: light-dark(#1d4f91, #8ab8f5); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Ubuntu Sans", Ubuntu, system-ui, sans-serif; }
+main { max-width: 1320px; margin: 0 auto; padding: 20px; }
+header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; margin-bottom: 16px; }
+h1 { font-size: 21px; margin: 0; } h2 { font-size: 16px; margin: 0 0 10px; } h3 { font-size: 15px; margin: 0; }
+nav { display: flex; gap: 4px; margin-left: auto; }
+button, a { font: inherit; }
+a { color: var(--act); }
+nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); padding: 4px 10px; cursor: pointer; }
+nav button[aria-selected=true] { color: var(--text); border-color: var(--act); }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+.flow { display: grid; grid-template-columns: 1fr 1.2fr 1.6fr 1.6fr; gap: 14px; margin-bottom: 14px; }
+.lower { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; align-items: start; }
+.dim { color: var(--dim); } .small { font-size: 13px; }
+.row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.tag { font-size: 13px; font-weight: 600; white-space: nowrap; } .tag::before { content: "\25CF"; margin-right: 5px; }
+.good { color: var(--good); } .bad { color: var(--bad); } .wait { color: var(--wait); }
+.count { font-size: 30px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.pod { border: 1px solid var(--line); border-left: 4px solid currentColor; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+.pod > * { color: var(--text); } .pod .tag.good { color: var(--good); } .pod .tag.bad { color: var(--bad); } .pod .tag.wait { color: var(--wait); }
+.pod .dim { color: var(--dim); }
+.pod.new { animation: in .8s; } @keyframes in { from { background: color-mix(in srgb, var(--act) 35%, transparent); } }
+code, pre, .feed { font-family: "Ubuntu Mono", "Ubuntu Sans Mono", ui-monospace, monospace; font-size: 13.5px; }
+code { overflow-wrap: anywhere; }
+.exp { border-top: 1px solid var(--line); padding: 12px 0; } .exp:first-of-type { border-top: 0; padding-top: 0; }
+.exp p { margin: 3px 0 8px; }
+.cmd { display: flex; gap: 6px; align-items: stretch; }
+.cmd pre { flex: 1; min-width: 0; margin: 0; padding: 7px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 110px; overflow: auto; }
+.cmd button, .run { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 5px; padding: 4px 12px; cursor: pointer; }
+.run { background: var(--act); color: var(--card); border-color: var(--act); font-weight: 600; }
+.run:disabled { opacity: .45; cursor: default; }
+.feed { height: 560px; overflow: auto; }
+.feed div { padding: 2px 0; overflow-wrap: anywhere; white-space: pre-wrap; } .feed time { color: var(--dim); margin-right: 8px; }
+.feed .you { color: var(--act); font-weight: 600; } .feed .out { color: var(--dim); padding-left: 16px; }
+.lesson { margin-bottom: 14px; max-width: 860px; } .lesson p { margin: 8px 0 0; }
+.off { border-color: var(--bad); margin-bottom: 14px; }
+@media (max-width: 1000px) { .flow, .lower { grid-template-columns: 1fr; } .feed { height: 320px; } }
+@media (prefers-reduced-motion: reduce) { .pod.new { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Homelab playground</h1>
+    <span class="dim">Live view of the cluster on this laptop</span>
+    <nav role="tablist">
+      <button role="tab" id="t-live" aria-selected="true">Live</button>
+      <button role="tab" id="t-lessons" aria-selected="false">What went wrong</button>
+    </nav>
+  </header>
+
+  <section id="live">
+    <div id="off" class="card off" hidden>The cluster does not answer. Start it with <code>make up</code>. This page reconnects by itself.</div>
+    <div class="flow">
+      <div class="card"><h2>1. Git</h2><p class="dim small">Says what should run.</p><div id="git"></div></div>
+      <div class="card"><h2>2. Argo CD</h2><p class="dim small">Compares Git with the cluster and fixes any difference.</p><div id="argo"></div>
+        <p class="small"><a href="http://localhost:8080" target="_blank" rel="noopener">Open Argo CD</a></p></div>
+      <div class="card" id="dev"></div>
+      <div class="card" id="prod"></div>
+    </div>
+    <div class="lower">
+      <div class="card"><h2>Try it</h2>
+        <p class="dim small">Everything here happens in dev. Press Run, or copy the command into a terminal opened in the project folder. The page shows the effect either way.</p>
+        <div id="exps"></div></div>
+      <div class="card"><h2>What is happening</h2><div id="feed" class="feed" tabindex="0" aria-label="Event feed"></div></div>
+    </div>
+  </section>
+
+  <section id="lessons" hidden></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const tone = s => /^(Running|Succeeded|Healthy|Answers)$/.test(s) ? 'good' : /^(Starting|Stopping|Progressing|Unknown|Missing|OutOfSync)$/.test(s) ? 'wait' : 'bad';
+const known = new Set(); let first = true, lastFeed = 0, cards = {};
+
+function row(a, b, cls) { const r = el('div', 'row'); r.append(el('span', '', a), el('span', 'tag ' + cls, b)); return r; }
+
+function drawEnv(name, e) {
+  const box = $(name), out = [el('h2', '', name === 'dev' ? '3. Dev' : '4. Prod')];
+  if (e) {
+    out.push(row('Website', e.answers ? 'Answers' : 'No answer', e.answers ? 'good' : 'bad'));
+    out.push(el('div', 'count', e.records ?? '?'), el('div', 'dim small', 'records in the database'));
+    const live = e.pods.filter(p => !p.job), jobs = e.pods.filter(p => p.job).sort((a, b) => b.created.localeCompare(a.created)).slice(0, 2);
+    if (!live.length) out.push(el('p', 'bad', 'No pod is running'));
+    for (const p of [...live, ...jobs]) {
+      const st = p.job && p.status === 'Succeeded' ? 'Succeeded' : p.status;
+      const c = el('div', 'pod ' + tone(st) + (!first && !known.has(p.name) ? ' new' : '')); known.add(p.name);
+      c.append(row(p.job ? 'Job' : 'Pod', st, tone(st)), el('code', '', p.name));
+      if (!p.job) c.append(el('div', 'dim small', 'version ' + p.image), el('div', 'dim small', p.containers.map(x => `${x.name}: ${x.ready ? 'ready' : 'not ready'}, ${x.restarts} restarts`).join(' | ')));
+      out.push(c);
+    }
+    const a = el('a', '', 'Open the app'); a.href = 'http://localhost:' + e.port; a.target = '_blank'; a.rel = 'noopener';
+    const p = el('p', 'small'); p.append(a); out.push(p);
+  } else out.push(el('p', 'dim', 'No data'));
+  box.replaceChildren(...out);
+}
+
+function draw(s) {
+  $('off').hidden = s.up;
+  const root = s.apps.find(a => a.name === 'root');
+  $('git').replaceChildren(...(root ? [el('div', '', root.commit || 'Commit'), el('code', 'dim', root.rev)] : [el('span', 'dim', 'No data')]));
+  $('argo').replaceChildren(...s.apps.map(a => row(a.name, a.sync === 'Synced' ? a.health : a.sync, tone(a.sync === 'Synced' ? a.health : a.sync))));
+  drawEnv('dev', s.envs.dev); drawEnv('prod', s.envs.prod); if (s.up) first = false;
+  const f = $('feed'), stick = f.scrollHeight - f.scrollTop - f.clientHeight < 40;
+  if (s.feed.length && s.feed.at(-1).n < lastFeed) { f.replaceChildren(); lastFeed = 0; }
+  for (const x of s.feed) if (x.n > lastFeed) { const d = el('div', x.kind); d.append(el('time', '', x.t), x.text); f.append(d); lastFeed = x.n; }
+  if (stick) f.scrollTop = f.scrollHeight;
+  for (const [id, c] of Object.entries(cards)) {
+    const blocked = c.needs === 'backup' && !s.backup;
+    c.b.disabled = !s.up || !!s.running || blocked;
+    c.b.textContent = s.running === id ? 'Running' : blocked ? 'Make a backup first' : 'Run';
+  }
+}
+
+async function poll() {
+  try { draw(await (await fetch('/api/state')).json()); }
+  catch { $('off').hidden = false; $('off').textContent = 'The playground has stopped. Start it with "make play".'; }
+  setTimeout(poll, 1000);
+}
+
+function rich(text) { return text.split(/(\*\*.+?\*\*|`.+?`)/).map(p => p.startsWith('**') ? el('strong', '', p.slice(2, -2)) : p.startsWith('`') ? el('code', '', p.slice(1, -1)) : p); }
+
+fetch('/api/static').then(r => r.json()).then(s => {
+  for (const e of s.experiments) {
+    const d = el('div', 'exp'), top = el('div', 'row'), cmd = el('div', 'cmd'), copy = el('button', '', 'Copy');
+    top.append(el('h3', '', e.title));
+    if (e.button) {
+      const b = el('button', 'run', 'Run'); b.disabled = true; cards[e.id] = { b, needs: e.needs };
+      b.onclick = () => { b.disabled = true; fetch('/api/run/' + e.id, { method: 'POST', headers: { 'X-Playground': '1' } }); };
+      top.append(b);
+    } else top.append(el('span', 'dim small', 'terminal only'));
+    copy.onclick = async () => { await navigator.clipboard.writeText(e.cmd); copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy', 1200); };
+    cmd.append(el('pre', '', e.cmd), copy); d.append(top, el('p', 'dim small', e.watch), cmd); $('exps').append(d);
+  }
+  const [intro, ...parts] = s.lessons.split(/^## /m);
+  $('lessons').append(el('p', 'dim', intro.split('\n').slice(1).join(' ').trim()));
+  parts.forEach(t => { const [title, ...body] = t.trim().split('\n'), c = el('article', 'card lesson'); c.append(el('h2', '', title));
+    body.join('\n').split(/\n\n+/).filter(x => x.trim()).forEach(x => { const p = el('p'); p.append(...rich(x.trim())); c.append(p); }); $('lessons').append(c); });
+  poll();
+});
+function tab(n) { for (const t of ['live', 'lessons']) { $(t).hidden = t !== n; $('t-' + t).setAttribute('aria-selected', t === n); } }
+$('t-live').onclick = () => tab('live'); $('t-lessons').onclick = () => tab('lessons');
+if (location.hash === '#lessons') tab('lessons');
+</script>
+</body>
+</html>

@@ -10,7 +10,7 @@ ENV     ?= dev
 SCOPE    = systemd-run --scope --user -q -p Delegate=yes
 
 .DEFAULT_GOAL := help
-.PHONY: help up down status passwords images load backup restore check
+.PHONY: help up down status passwords play images load backup wipe restore check
 
 help: ## List the commands
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -20,13 +20,14 @@ up: ## Create the cluster and everything in it
 	$(TF) init -input=false
 	$(SCOPE) $(TF) apply
 
-# Terraform first forgets what is inside the cluster, because that disappears with
-# it. Removing it piece by piece hangs: Argo CD and Prometheus have cleanup steps
-# that nothing is left to run.
+# Not "terraform destroy": it takes the cluster apart piece by piece and hangs on
+# cleanup steps that nothing is left to run. This also works when the cluster is
+# already gone. The Grafana password stays in the state and is used again.
 down: ## Delete the cluster, including its data
 	@read -rp "Delete the cluster and all data in it? Type yes: " a && [ "$$a" = yes ]
-	$(TF) state list | grep -E '^(helm_release|kubernetes_)' | xargs -r $(TF) state rm
-	$(TF) destroy -auto-approve
+	-podman stop -t 30 homelab-control-plane
+	kind delete cluster --name homelab
+	$(TF) state list | grep -v '^random_' | xargs -r $(TF) state rm
 
 status: ## Show what Argo CD runs and whether it is healthy
 	@$(KUBECTL) -n argocd get applications
@@ -35,6 +36,9 @@ status: ## Show what Argo CD runs and whether it is healthy
 passwords: ## Print the Argo CD and Grafana passwords (user: admin)
 	@echo "Argo CD  $$($(KUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
 	@echo "Grafana  $$($(TF) output -raw grafana_password)"
+
+play: ## Open a live view of the cluster, with experiments to try
+	@python3 playground/server.py
 
 images: ## Build both images on this machine
 	@[ -d .build/src ] || git clone -q https://github.com/liapkin/wallet-budget.git .build/src
@@ -49,6 +53,11 @@ load: images ## Build the images and put them in the cluster without a registry
 backup: ## Back up now (ENV=dev or prod)
 	@j=backup-$$(date +%s); $(KUBECTL) -n budget-$(ENV) create job --from=cronjob/budget-backup $$j && \
 	  $(KUBECTL) -n budget-$(ENV) wait --for=condition=complete job/$$j --timeout=60s && $(KUBECTL) -n budget-$(ENV) logs job/$$j
+
+wipe: ## Delete all records, to practise a restore (dev only)
+	@$(KUBECTL) -n budget-dev exec deployment/budget -c api -- node -e \
+	  'const { DatabaseSync } = require("node:sqlite"); new DatabaseSync("/app/data/demo.db").exec("DELETE FROM records")'
+	@$(KUBECTL) -n budget-dev delete pod -l app.kubernetes.io/name=budget-tracker # the app also keeps records in memory
 
 restore: ## Replace the data with the newest backup (ENV=dev or prod)
 	@j=restore-$$(date +%s); $(KUBECTL) -n budget-$(ENV) create job --from=cronjob/budget-restore $$j && \
