@@ -61,7 +61,7 @@ To roll back, revert the commit.
 | `terraform/local/` | The cluster and Argo CD |
 | `terraform/azure/` | The same on Azure. Validated, but never applied so far |
 | `playground/` | A local page that shows the cluster live and lets you break it |
-| `docs/` | [What went wrong and why](docs/lessons.md), [runbook](docs/runbook.md) and [exercises](docs/exercises.md) |
+| `docs/` | [What went wrong and why](docs/lessons.md), [runbook](docs/runbook.md) [exercises](docs/exercises.md) and [ideas](docs/ideas.md) |
 
 ## Decisions
 
