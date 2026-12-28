@@ -6,3 +6,4 @@
 *-config
 crash.log
 .build/
+__pycache__/

@@ -66,7 +66,7 @@ def say(kind, text):
 def shown(e):
     if "cmd" in e:
         return e["cmd"]
-    return " ".join(f"'{a}'" if any(c in a for c in ' ;"()') else a for a in e["run"])
+    return " ".join(f"'{a}'" if any(c in a for c in ' ;"()') else a for a in e["run"] if a != "--no-print-directory")
 
 
 def kube(*args):
