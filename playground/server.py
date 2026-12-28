@@ -82,6 +82,17 @@ def get(url):
         return json.load(r)
 
 
+def alerts():
+    """Our own alerts, as Prometheus sees them. None if it does not answer."""
+    out = subprocess.run(KUBECTL + ["get", "--request-timeout=3s", "--raw", "/api/v1/namespaces/monitoring/services/"
+                                    "monitoring-kube-prometheus-prometheus:9090/proxy/api/v1/rules?type=alert"],
+                         capture_output=True, text=True, timeout=10)
+    if out.returncode:
+        return None
+    return [{"name": r["name"], "state": r["state"], "text": [a["annotations"]["summary"] for a in r["alerts"]]}
+            for g in json.loads(out.stdout)["data"]["groups"] for r in g["rules"] if r["name"].startswith("Budget")]
+
+
 def pod_view(p):
     st = p.get("status", {})
     status = st.get("phase", "Unknown")
@@ -129,7 +140,7 @@ def look(old):
             records, answers = None, False
         envs[env] = {"port": port, "answers": answers, "records": records,
                      "pods": [p for p in pods if p["ns"] == f"budget-{env}"]}
-    return {"up": True, "envs": envs, "apps": apps,
+    return {"up": True, "envs": envs, "apps": apps, "alerts": alerts(),
             "monitoring": [p for p in pods if p["ns"] == "monitoring" and not p["job"]]}
 
 
@@ -156,6 +167,11 @@ def compare(old, new):
         now["last_records"] = a if b is None else b
         if a is not None and b is not None and a != b:
             say("good" if b > a else "bad", f"{env}: records went from {a} to {b}")
+    before = {a["name"]: a["state"] for a in old.get("alerts") or []}
+    for a in new["alerts"] or []:
+        if a["name"] in before and before[a["name"]] != a["state"]:
+            kind = {"firing": "bad", "inactive": "good"}.get(a["state"], "k8s")
+            say(kind, f"Alert {a['name']} is {a['state']}")
     before = {a["name"]: a for a in old["apps"]}
     for a in new["apps"]:
         w = before.get(a["name"])

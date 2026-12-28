@@ -22,6 +22,7 @@ nav button[aria-selected=true] { color: var(--text); border-color: var(--act); }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
 .flow { display: grid; grid-template-columns: 1fr 1.2fr 1.6fr 1.6fr; gap: 14px; margin-bottom: 14px; }
+#mon { margin-bottom: 14px; } #mon p { margin: 0 0 8px; } #monrows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 28px; }
 .lower { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; align-items: start; }
 .dim { color: var(--dim); } .small { font-size: 13px; }
 .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
@@ -46,7 +47,7 @@ code { overflow-wrap: anywhere; }
 .feed .you { color: var(--act); font-weight: 600; } .feed .out { color: var(--dim); padding-left: 16px; }
 .lesson { margin-bottom: 14px; max-width: 860px; } .lesson p { margin: 8px 0 0; }
 .off { border-color: var(--bad); margin-bottom: 14px; }
-@media (max-width: 1000px) { .flow, .lower { grid-template-columns: 1fr; } .feed { height: 320px; } }
+@media (max-width: 1000px) { .flow, .lower, #monrows { grid-template-columns: 1fr; } .feed { height: 320px; } }
 @media (prefers-reduced-motion: reduce) { .pod.new { animation: none; } }
 </style>
 </head>
@@ -70,6 +71,10 @@ code { overflow-wrap: anywhere; }
       <div class="card" id="dev"></div>
       <div class="card" id="prod"></div>
     </div>
+    <div class="card" id="mon">
+      <div class="row"><h2>5. Monitoring</h2><span class="small"><a id="graf" href="http://localhost:8083/d/85a562078cdf77779eaa1add43ccec1e/?var-namespace=budget-dev&refresh=10s" target="_blank" rel="noopener">Open Grafana, charts for dev</a> <span class="dim">(user admin, password from <code>make passwords</code>)</span></span></div>
+      <p class="dim small">Prometheus measures everything in the cluster. Grafana draws the charts. An alert fires when something stays wrong.</p>
+      <div id="monrows"></div></div>
     <div class="lower">
       <div class="card"><h2>Try it</h2>
         <p class="dim small">Everything here happens in dev. Press Run, or copy the command into a terminal opened in the project folder. The page shows the effect either way.</p>
@@ -108,12 +113,19 @@ function drawEnv(name, e) {
   box.replaceChildren(...out);
 }
 
+function drawMon(s) {
+  const part = (label, match) => { const p = s.monitoring.find(p => p.name.includes(match)); return row(label, p ? p.status : 'Missing', tone(p ? p.status : 'Missing')); };
+  const words = { inactive: ['Quiet', 'good'], pending: ['Counting down', 'wait'], firing: ['Firing', 'bad'] };
+  $('monrows').replaceChildren(...(s.up ? [part('Prometheus', 'prometheus-prometheus-0'), part('Grafana', 'grafana'),
+    ...(s.alerts || []).map(a => { const r = row(a.name, ...(words[a.state] || [a.state, 'wait'])); r.title = a.text.join(', '); return r; })] : [el('span', 'dim', 'No data')]));
+}
+
 function draw(s) {
   $('off').hidden = s.up;
   const root = s.apps.find(a => a.name === 'root');
   $('git').replaceChildren(...(root ? [el('div', '', root.commit || 'Commit'), el('code', 'dim', root.rev)] : [el('span', 'dim', 'No data')]));
   $('argo').replaceChildren(...s.apps.map(a => row(a.name, a.sync === 'Synced' ? a.health : a.sync, tone(a.sync === 'Synced' ? a.health : a.sync))));
-  drawEnv('dev', s.envs.dev); drawEnv('prod', s.envs.prod); if (s.up) first = false;
+  drawEnv('dev', s.envs.dev); drawEnv('prod', s.envs.prod); drawMon(s); if (s.up) first = false;
   const f = $('feed'), stick = f.scrollHeight - f.scrollTop - f.clientHeight < 40;
   if (s.feed.length && s.feed.at(-1).n < lastFeed) { f.replaceChildren(); lastFeed = 0; }
   for (const x of s.feed) if (x.n > lastFeed) { const d = el('div', x.kind); d.append(el('time', '', x.t), x.text); f.append(d); lastFeed = x.n; }
