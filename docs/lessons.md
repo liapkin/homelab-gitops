@@ -111,3 +111,13 @@ Everything here really happened while this project was being built, roughly in t
 **Fix:** `make wipe` now also restarts the app.
 
 **Lesson:** Check at the source. A cache can make a system look healthy after the data behind it is gone.
+
+## A rejected backup could still be restored
+
+**What happened:** A backup of an empty database failed its check, as it should. But the bad copy stayed in the folder as the newest file, and a restore always took the newest file.
+
+**Why:** The copy got its final name before it was checked. A failed check stopped the job, but it did not take the file out of the list.
+
+**Fix:** The copy gets a temporary name first and its real name only after the check. The restore now also checks each backup and takes the newest good one.
+
+**Lesson:** Give a file its real name last. And test the failure path of a backup, not only the day when everything works.

@@ -52,7 +52,7 @@ load: images ## Build the images and put them in the cluster without a registry
 
 backup: ## Back up now (ENV=dev or prod)
 	@j=backup-$$(date +%s); $(KUBECTL) -n budget-$(ENV) create job --from=cronjob/budget-backup $$j && \
-	  $(KUBECTL) -n budget-$(ENV) wait --for=condition=complete job/$$j --timeout=60s && $(KUBECTL) -n budget-$(ENV) logs job/$$j
+	  $(KUBECTL) -n budget-$(ENV) wait --for=condition=complete job/$$j --timeout=60s; ok=$$?; $(KUBECTL) -n budget-$(ENV) logs job/$$j; exit $$ok
 
 wipe: ## Delete all records, to practise a restore (dev only)
 	@$(KUBECTL) -n budget-dev exec deployment/budget -c api -- node -e \
@@ -61,7 +61,7 @@ wipe: ## Delete all records, to practise a restore (dev only)
 
 restore: ## Replace the data with the newest backup (ENV=dev or prod)
 	@j=restore-$$(date +%s); $(KUBECTL) -n budget-$(ENV) create job --from=cronjob/budget-restore $$j && \
-	  $(KUBECTL) -n budget-$(ENV) wait --for=condition=complete job/$$j --timeout=60s && $(KUBECTL) -n budget-$(ENV) logs job/$$j
+	  $(KUBECTL) -n budget-$(ENV) wait --for=condition=complete job/$$j --timeout=60s; ok=$$?; $(KUBECTL) -n budget-$(ENV) logs job/$$j; exit $$ok
 	@$(KUBECTL) -n budget-$(ENV) rollout restart deployment/budget
 	@$(KUBECTL) -n budget-$(ENV) rollout status deployment/budget --timeout=90s
 	@$(KUBECTL) -n budget-$(ENV) logs deployment/budget -c seed

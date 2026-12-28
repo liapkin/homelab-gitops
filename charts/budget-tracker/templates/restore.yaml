@@ -25,16 +25,27 @@ spec:
             - name: restore
               image: "{{ .Values.images.api }}:{{ include "app.tag" . }}"
               imagePullPolicy: {{ .Values.images.pullPolicy }}
-              command: [sh, -ec]
+              # Takes the newest backup that passes the check, not just the newest file.
+              command: [node, -e]
               args:
                 - |
-                  f=$(ls -1t /backups/demo-*.db | head -n 1)
-                  [ -n "$f" ]
-                  cp "$f" /app/data/restore.tmp
-                  mv /app/data/restore.tmp /app/data/restore.db
-                  echo "$f is ready, restart the pod to use it"
+                  const { DatabaseSync } = require("node:sqlite");
+                  const fs = require("node:fs");
+                  const good = (f) => {
+                    try {
+                      const db = new DatabaseSync(f, { readOnly: true });
+                      return Object.values(db.prepare("PRAGMA integrity_check").get())[0] === "ok"
+                        && db.prepare("SELECT COUNT(*) AS n FROM records").get().n > 0;
+                    } catch { return false; }
+                  };
+                  const files = fs.readdirSync("/backups").filter((f) => /^demo-.*\.db$/.test(f)).sort().reverse();
+                  const pick = files.map((f) => `/backups/${f}`).find(good);
+                  if (!pick) throw new Error("no usable backup");
+                  fs.copyFileSync(pick, "/app/data/restore.tmp");
+                  fs.renameSync("/app/data/restore.tmp", "/app/data/restore.db");
+                  console.log(`${pick} is ready, restart the pod to use it`);
               securityContext: {{- include "app.locked" . | nindent 16 }}
-              resources: {{- toYaml .Values.resources.web | nindent 16 }}
+              resources: {{- toYaml .Values.resources.api | nindent 16 }}
               volumeMounts:
                 - { name: data, mountPath: /app/data }
                 - { name: backups, mountPath: /backups, readOnly: true }

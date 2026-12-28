@@ -41,21 +41,25 @@ spec:
               image: "{{ .Values.images.api }}:{{ include "app.tag" . }}"
               imagePullPolicy: {{ .Values.images.pullPolicy }}
               # VACUUM INTO makes a consistent copy while the app is running.
-              # Each copy is opened and checked before old ones are removed.
+              # The copy only gets its real name, and old ones are only removed, after
+              # it has been opened and checked.
               command: [sh, -ec]
               args:
                 - |
-                  f=/backups/demo-$(date +%Y%m%d-%H%M%S).db
                   node -e '
                     const { DatabaseSync } = require("node:sqlite");
-                    const f = process.argv[1];
-                    new DatabaseSync("/app/data/demo.db").exec(`VACUUM INTO \x27${f}\x27`);
-                    const copy = new DatabaseSync(f, { readOnly: true });
+                    const fs = require("node:fs");
+                    const tmp = "/backups/unchecked.db";
+                    fs.writeFileSync(tmp, "");
+                    new DatabaseSync("/app/data/demo.db").exec(`VACUUM INTO \x27${tmp}\x27`);
+                    const copy = new DatabaseSync(tmp, { readOnly: true });
                     const ok = Object.values(copy.prepare("PRAGMA integrity_check").get())[0];
                     const n = copy.prepare("SELECT COUNT(*) AS n FROM records").get().n;
+                    copy.close();
                     if (ok !== "ok" || !n) throw new Error(`bad backup: ${ok}, ${n} records`);
-                    console.log(`${f}: ${n} records, integrity ok`);
-                  ' "$f"
+                    fs.renameSync(tmp, process.argv[1]);
+                    console.log(`${process.argv[1]}: ${n} records, integrity ok`);
+                  ' "/backups/demo-$(date +%Y%m%d-%H%M%S).db"
                   ls -1t /backups/demo-*.db | tail -n +{{ add1 .Values.backup.keep }} | xargs -r rm -v
               securityContext: {{- include "app.locked" . | nindent 16 }}
               resources: {{- toYaml .Values.resources.api | nindent 16 }}
