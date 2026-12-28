@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: budget-data
+  labels: {{- include "app.labels" . | nindent 4 }}
+  annotations:
+    # Deleting the app never deletes its data.
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: {{ .Values.storage }} } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: budget
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  # SQLite allows one writer, so there is one replica, and Recreate stops the old
+  # pod before the new one starts. A rollout means a few seconds of downtime.
+  # Not a StatefulSet: it keeps a pod that never became ready, even after the bad
+  # change is reverted, so a rollback in Git would not be enough.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "app.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "app.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: seed
+          image: "{{ .Values.images.api }}:{{ include "app.tag" . }}"
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          # A restore job leaves restore.db behind, and it takes over here, before
+          # the app opens the database. Otherwise seed, but only an empty volume.
+          command: [sh, -ec]
+          args:
+            - |
+              cd /app/data
+              if [ -s restore.db ]; then
+                rm -f demo.db demo.db-wal demo.db-shm
+                mv restore.db demo.db
+                echo "restored from backup"
+              elif [ ! -s demo.db ]; then
+                cd /app/server && node src/demo.ts
+              fi
+          securityContext: {{- include "app.locked" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources.api | nindent 12 }}
+          volumeMounts: [{ name: data, mountPath: /app/data }]
+      containers:
+        - name: api
+          image: "{{ .Values.images.api }}:{{ include "app.tag" . }}"
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          securityContext: {{- include "app.locked" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources.api | nindent 12 }}
+          volumeMounts: [{ name: data, mountPath: /app/data }]
+          # The API listens on 127.0.0.1 only, so the check runs inside the container.
+          livenessProbe:
+            exec: { command: [wget, -qO-, "http://127.0.0.1:3000/api/health"] }
+            periodSeconds: 20
+            timeoutSeconds: 3
+        - name: web
+          image: "{{ .Values.images.web }}:{{ include "app.tag" . }}"
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          securityContext: {{- include "app.locked" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources.web | nindent 12 }}
+          ports: [{ name: http, containerPort: 8080 }]
+          # Ready means the whole path works: nginx, the API and its database.
+          readinessProbe:
+            httpGet: { path: /api/meta, port: http, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /nginx-health, port: http }
+            periodSeconds: 20
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: budget-data }
+        - name: tmp
+          emptyDir: {}

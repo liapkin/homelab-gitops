@@ -1,0 +1,25 @@
+images:
+  api: ghcr.io/liapkin/homelab-gitops/budget-api
+  web: ghcr.io/liapkin/homelab-gitops/budget-web
+  tag: ""          # set per environment, so every deploy is a Git change
+  pullPolicy: IfNotPresent
+
+# The app refuses requests that do not come from localhost, so it is reached
+# through a port on your own machine instead of a domain name.
+nodePort: 30081
+
+storage: 1Gi
+
+resources:
+  api:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+  web:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 64Mi }
+
+backup:
+  enabled: true
+  schedule: "15 3 * * *"
+  keep: 7
+  storage: 1Gi

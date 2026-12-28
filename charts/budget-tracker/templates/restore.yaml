@@ -1,0 +1,46 @@
+{{- if .Values.backup.enabled }}
+# Never runs by itself. See docs/runbook.md for how to start it.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: budget-restore
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: budget-restore }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: restore
+              image: "{{ .Values.images.api }}:{{ include "app.tag" . }}"
+              imagePullPolicy: {{ .Values.images.pullPolicy }}
+              command: [sh, -ec]
+              args:
+                - |
+                  f=$(ls -1t /backups/demo-*.db | head -n 1)
+                  [ -n "$f" ]
+                  cp "$f" /app/data/restore.tmp
+                  mv /app/data/restore.tmp /app/data/restore.db
+                  echo "$f is ready, restart the pod to use it"
+              securityContext: {{- include "app.locked" . | nindent 16 }}
+              resources: {{- toYaml .Values.resources.web | nindent 16 }}
+              volumeMounts:
+                - { name: data, mountPath: /app/data }
+                - { name: backups, mountPath: /backups, readOnly: true }
+          volumes:
+            - name: data
+              persistentVolumeClaim: { claimName: budget-data }
+            - name: backups
+              persistentVolumeClaim: { claimName: budget-backups }
+{{- end }}

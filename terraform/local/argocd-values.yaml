@@ -1,0 +1,10 @@
+# One small local node: single replicas, and nothing we do not use.
+configs:
+  params:
+    server.insecure: true # plain HTTP, only reachable from localhost
+  cm:
+    timeout.reconciliation: 60s
+server:
+  service: { type: NodePort, nodePortHttp: 30080 }
+dex: { enabled: false }
+notifications: { enabled: false }

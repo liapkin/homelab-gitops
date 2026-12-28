@@ -1,0 +1,4 @@
+apiVersion: v2
+name: apps
+description: Every application Argo CD runs in the cluster
+version: 0.1.0

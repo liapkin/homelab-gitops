@@ -1,0 +1,28 @@
+{{- range .Values.environments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: budget-{{ . }}
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.revision }}
+    path: charts/budget-tracker
+    helm:
+      releaseName: budget
+      valueFiles: [/gitops/envs/{{ . }}.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: budget-{{ . }}
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    managedNamespaceMetadata:
+      labels:
+        # Kubernetes itself refuses any pod that is not locked down.
+        pod-security.kubernetes.io/enforce: restricted
+{{- end }}

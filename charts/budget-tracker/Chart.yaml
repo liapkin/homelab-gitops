@@ -1,0 +1,5 @@
+apiVersion: v2
+name: budget-tracker
+description: Budget Tracker in demo mode
+type: application
+version: 0.1.0

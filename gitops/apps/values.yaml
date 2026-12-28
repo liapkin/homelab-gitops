@@ -1,0 +1,3 @@
+repoURL: https://github.com/liapkin/homelab-gitops.git
+revision: main
+environments: [dev, prod]

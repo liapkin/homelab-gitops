@@ -1,0 +1,4 @@
+vulnerabilities:
+  - id: CVE-2026-111181
+    statement: body-parser, pinned by the app's own lockfile. Fixed by updating it in wallet-budget.
+    expired_at: 2027-01-31

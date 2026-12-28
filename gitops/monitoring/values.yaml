@@ -1,0 +1,43 @@
+# Alerts show up in Prometheus and Grafana. Alertmanager would send them
+# somewhere, and there is nowhere to send them on a laptop.
+alertmanager: { enabled: false }
+
+# kind does not expose these for scraping.
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }
+
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    resources: { requests: { cpu: 100m, memory: 400Mi }, limits: { memory: 1Gi } }
+
+grafana:
+  admin: { existingSecret: grafana-admin, userKey: admin-user, passwordKey: admin-password }
+  service: { type: NodePort, nodePort: 30083 }
+
+additionalPrometheusRulesMap:
+  budget:
+    groups:
+      - name: budget
+        rules:
+          - alert: BudgetTrackerDown
+            expr: kube_deployment_status_replicas_available{deployment="budget"} < 1
+            for: 1m
+            labels: { severity: critical }
+            annotations:
+              summary: "Budget Tracker is not ready in {{ $labels.namespace }}"
+              runbook: docs/runbook.md
+          - alert: BudgetBackupStale
+            # Falls back to the creation time, to catch a backup that never worked.
+            expr: |
+              time() - (
+                kube_cronjob_status_last_successful_time{cronjob="budget-backup"}
+                or kube_cronjob_created{cronjob="budget-backup"}
+              ) > 26 * 3600
+            for: 10m
+            labels: { severity: warning }
+            annotations:
+              summary: "No good backup for over a day in {{ $labels.namespace }}"
+              runbook: docs/runbook.md

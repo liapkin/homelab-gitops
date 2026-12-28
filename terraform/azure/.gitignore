@@ -1,0 +1,10 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+# Real values stay local. Only the *.example file is committed.
+*.tfvars
+backend.hcl

@@ -1,0 +1,70 @@
+{{- if .Values.backup.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: budget-backups
+  labels: {{- include "app.labels" . | nindent 4 }}
+  annotations:
+    # Outlives the app on purpose, so deleting the app never deletes its backups.
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+    # The volume is only created when the first backup runs.
+    argocd.argoproj.io/ignore-healthcheck: "true"
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: {{ .Values.backup.storage }} } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: budget-backup
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: budget-backup }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup
+              image: "{{ .Values.images.api }}:{{ include "app.tag" . }}"
+              imagePullPolicy: {{ .Values.images.pullPolicy }}
+              # VACUUM INTO makes a consistent copy while the app is running.
+              # Each copy is opened and checked before old ones are removed.
+              command: [sh, -ec]
+              args:
+                - |
+                  f=/backups/demo-$(date +%Y%m%d-%H%M%S).db
+                  node -e '
+                    const { DatabaseSync } = require("node:sqlite");
+                    const f = process.argv[1];
+                    new DatabaseSync("/app/data/demo.db").exec(`VACUUM INTO \x27${f}\x27`);
+                    const copy = new DatabaseSync(f, { readOnly: true });
+                    const ok = Object.values(copy.prepare("PRAGMA integrity_check").get())[0];
+                    const n = copy.prepare("SELECT COUNT(*) AS n FROM records").get().n;
+                    if (ok !== "ok" || !n) throw new Error(`bad backup: ${ok}, ${n} records`);
+                    console.log(`${f}: ${n} records, integrity ok`);
+                  ' "$f"
+                  ls -1t /backups/demo-*.db | tail -n +{{ add1 .Values.backup.keep }} | xargs -r rm -v
+              securityContext: {{- include "app.locked" . | nindent 16 }}
+              resources: {{- toYaml .Values.resources.api | nindent 16 }}
+              volumeMounts:
+                - { name: data, mountPath: /app/data }
+                - { name: backups, mountPath: /backups }
+          volumes:
+            - name: data
+              persistentVolumeClaim: { claimName: budget-data }
+            - name: backups
+              persistentVolumeClaim: { claimName: budget-backups }
+{{- end }}

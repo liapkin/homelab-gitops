@@ -1,0 +1,5 @@
+# Everything here is optional. Copy to terraform.tfvars, which Git ignores.
+
+# location                        = "swedencentral"
+# node_vm_size                    = "Standard_D4als_v6"
+# api_server_authorized_ip_ranges = ["<your public IP>/32"]
