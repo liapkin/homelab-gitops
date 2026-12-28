@@ -9,6 +9,10 @@ on:
     paths: [app/**, .trivyignore.yaml, .github/workflows/images.yml]
   workflow_dispatch:
 
+# Two pushes in a row: let the first one finish publishing.
+concurrency:
+  group: images-${{ github.ref }}
+
 permissions:
   contents: read
 

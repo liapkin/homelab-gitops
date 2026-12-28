@@ -31,7 +31,7 @@ make down
 | Budget Tracker, prod | http://localhost:8082 |
 | Grafana | http://localhost:8083 |
 
-`make` lists the other commands.
+The user for Argo CD and Grafana is `admin`, and `make passwords` prints both passwords. `make` lists the other commands.
 
 ### Requirements
 

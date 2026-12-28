@@ -121,3 +121,13 @@ Everything here really happened while this project was being built, roughly in t
 **Fix:** The copy gets a temporary name first and its real name only after the check. The restore now also checks each backup and takes the newest good one.
 
 **Lesson:** Give a file its real name last. And test the failure path of a backup, not only the day when everything works.
+
+## The image build did not start on the first push
+
+**What happened:** After the first push to GitHub, the checks ran but the image build did not. Nothing reported an error.
+
+**Why:** The build only starts when certain files change. The first push created the branch, so there was no earlier version to compare with. That is the likely reason, but it was not confirmed.
+
+**Fix:** Push a change to one of those files. The workflow can also be started by hand on GitHub.
+
+**Lesson:** After setting up automation, check that it ran. A job that never starts does not fail either.
