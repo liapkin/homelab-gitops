@@ -20,8 +20,13 @@ up: ## Create the cluster and everything in it
 	$(TF) init -input=false
 	$(SCOPE) $(TF) apply
 
+# Terraform first forgets what is inside the cluster, because that disappears with
+# it. Removing it piece by piece hangs: Argo CD and Prometheus have cleanup steps
+# that nothing is left to run.
 down: ## Delete the cluster, including its data
-	$(TF) destroy
+	@read -rp "Delete the cluster and all data in it? Type yes: " a && [ "$$a" = yes ]
+	$(TF) state list | grep -E '^(helm_release|kubernetes_)' | xargs -r $(TF) state rm
+	$(TF) destroy -auto-approve
 
 status: ## Show what Argo CD runs and whether it is healthy
 	@$(KUBECTL) -n argocd get applications

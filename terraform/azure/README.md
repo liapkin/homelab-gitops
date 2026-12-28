@@ -78,18 +78,14 @@ It is at https://localhost:8080, user `admin`. The browser warns about the certi
 ## Destroy
 
 ```sh
+terraform state rm helm_release.root_app helm_release.argocd kubernetes_secret_v1.grafana kubernetes_namespace_v1.monitoring
 terraform destroy
 az group list -o table
 ```
 
-The second command should list neither `rg-homelab` nor a group starting with `MC_rg-homelab`. If one is still there, it is still costing money.
+The first command makes Terraform forget what is inside the cluster, because that disappears with it. Without it, destroy hangs on cleanup steps that nothing is left to run. It says so if one of them is already gone.
 
-If destroy cannot reach the cluster, for example because it was stopped or deleted by hand, remove what lives inside it from the state and try again:
-
-```sh
-terraform state rm helm_release.root_app helm_release.argocd kubernetes_secret_v1.grafana kubernetes_namespace_v1.monitoring
-terraform destroy
-```
+The last command should list neither `rg-homelab` nor a group starting with `MC_rg-homelab`. If one is still there, it is still costing money.
 
 `bootstrap/` refuses to be destroyed, to protect the state. To remove it for good, first destroy the cluster, then delete the `rg-homelab-tfstate` resource group in the portal.
 
